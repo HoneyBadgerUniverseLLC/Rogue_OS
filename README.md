@@ -4,4 +4,6 @@ An early-stage 65C02 operating system project for the PICO-56 and its HBC-56 arc
 
 [Roadmap](docs/ROADMAP.md) | [PICO-56 upstream](https://github.com/visrealm/pico-56)
 
-Original code licensing will be established before distribution.
+## License
+
+Original Rogue/OS project code is licensed under [GPLv3](LICENSE). Any later incorporated upstream components retain their applicable licenses and attribution notices.
