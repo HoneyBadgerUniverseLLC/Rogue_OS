@@ -1,53 +1,65 @@
-# Rogue/OS Technical Guide (design status)
+# Rogue/OS 0.1.0 — Technical guide
 
-This is a technical design and qualification map, not a reference for
-implemented code. The repository has no kernel or firmware build yet.
-The [user guide](USER_GUIDE.md) explains what a user can currently do;
-the [roadmap](ROADMAP.md) defines engineering stages.
+Rogue/OS runs an original 32 KiB 65C02 ROM in the PICO-56 carrier's
+W65C02 emulation on RP2350. The carrier starts the embedded ROM directly.
+The physical target is a PICO-56 with Pico 2 W; the raw ROM is not firmware.
 
-## Target and verified assumptions
+## Address map
 
-The target is the PICO-56/HBC-56 65C02 architecture. The processor,
-Pico role, actual revision, memory banking, address decoding, reset
-and interrupt vectors, ROM loader and peripheral interfaces must be
-checked against the [upstream hardware](https://github.com/visrealm/pico-56)
-before defining the native ABI. Do not import Gizmo/Neo addresses,
-linker scripts or firmware binaries as though they were compatible.
-A later Pico 2 W upgrade must be independently identified; no build
-target or wireless support is asserted by this repository.
+| Range | Purpose |
+|---|---|
+| 0000–7EFF | 32,512 bytes RAM |
+| 0100–01FF | CPU stack |
+| 0200 onward | Console input |
+| 0400–07BF | 960-byte screen shadow |
+| 0800–08FF | Diagnostic scratch |
+| 0900–09FF | Scratch backup |
+| 2000–2FFF | Native application slot |
+| 3000 onward | TesseraGrid working RAM |
+| 7F00–7FFF | Peripheral I/O |
+| 8000–FFFF | ROM, reset vector at FFFC |
 
-## Proposed implementation sequence
+TMS9918 data/control: 7F10/7F11. PS/2 raw scan/status: 7F80/7F81,
+ready bit 2. ROM boot initializes the video mode and font, clears the
+display and polls keyboard input. Scroll redraws the RAM shadow.
+MEMTEST checks five patterns and verifies restoration, not all RAM.
 
-| Boundary | Technical work | Evidence required |
-| --- | --- | --- |
-| Boot | Reproducible 65C02 toolchain, ROM mapping, reset entry | Host build and instruction-level boot transcript |
-| Console | Input/output contract, bounded input, error reporting | Emulator and physical keyboard/display checks |
-| Kernel | Bank-aware memory ownership, IRQ/NMI, app entry/return | Slot bounds, register/stack preservation, repeated launch |
-| Video | TMS9918A-compatible path, clipping and frame update | Mode and timing checks on actual revision |
-| Audio/input | Device-specific sound and controller services | Independent peripheral qualification |
-| Storage | Identify actual device, discovery, read first, persistence policy | Read-only tests, missing-media behavior, recovery |
-| SDK | Assembly/C calling convention, executable headers and validation | Reproducible build and ABI conformance |
-| Apps | Portable TesseraGrid and other tools | Rule engine tests and native input/graphics tests |
+## Storage protocol
 
-Only define a concrete memory map, system-call numbers, registers
-or application executable format after the physical and model evidence
-exists. Retain the shared portable code and fixture approach where
-applicable; isolate hardware drivers and keep source/license
-provenance.
+7F08 command (0 reset, 1 list, 2 open, 3 read, 4 close);
+7F09 status (0 OK, 1 EOF, 2 I/O error, 3 invalid filename,
+4 unavailable medium, 5 missing file, 6 invalid filesystem);
+7F0A byte data, 7F0B filename argument. The carrier initializes media
+for each list/open, reads files with bounded buffering and never provides
+a write command. Legacy write ports are disabled. Root directory scan
+is bounded at 64 entries and 640 output bytes. Card removal during I/O
+is not supported.
 
-## Recovery and release gates
+## Native ABI 1
 
-Establish the exact board/firmware identity and preserve the original
-boot image, provenance and verified restoration route. Build on the
-host, test an emulator before hardware, then use isolated,
-owner-approved bring-up. Keep the test image hash and test logs
-separate from releases. Do not write flash automatically or operate on
-a guessed serial device. Confirm reset and bus timing before enabling
-peripherals. A build pass cannot establish an electrical result.
-Only document operational commands after implementation and test
-evidence; track open issues as such.
+RAP1 header: ASCII RAP1, little-endian payload length (1–4096),
+little-endian CRC16-CCITT (initial FFFF), then exactly that payload.
+Load address 2000; entry JSR 2000; return RTS. CRC checks integrity,
+not authenticity. No isolation or memory protection; apps must preserve
+stack discipline and avoid kernel reserved memory.
 
-The next deliverable should be a minimal reproducible native boot
-and console session with a known recovery path, not a claim of a
-completed desktop. Original project code is GPLv3; upstream
-components retain their terms.
+| ROM entry | Operation |
+|---|---|
+| FF00 | Put ASCII character in A |
+| FF03 | Newline |
+| FF06 | Clear display |
+| FF09 | Wait for key, return ASCII in A |
+
+Screen routines preserve X/Y; application code otherwise owns its
+registers and must not assume other undocumented state. Native
+TesseraGrid source and package generator demonstrate the ABI.
+
+## Limitations and qualification
+
+The carrier uses the upstream VGA timing path with a conservative clock
+limit and bounded PLL search. Physical tests showed no repeat of the
+initial I3 blue screen, but the original cause was not established.
+Storage hot-swapping was physically verified at idle. No general memory
+allocator, multitasking, filesystem writes, networking or audio API.
+See [build](BUILD.md), [qualification](QUALIFICATION.md) and
+[storage design and history](STORAGE_APPS.md).

@@ -1,5 +1,7 @@
 # Rogue/OS 0.1.0 I2
 
+> Historical milestone notes. For released 0.1.0 see [user guide](USER_GUIDE.md) and [qualification](QUALIFICATION.md).
+
 Build on the physically confirmed I1 shell (boot, prompt, keyboard, HELP,
 VER and CLS). I2 is a host-qualified candidate, not yet physically tested.
 

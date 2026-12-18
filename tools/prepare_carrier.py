@@ -14,7 +14,7 @@ def patch(file, replacements):
         assert s.count(old)==1,(file,old,s.count(old))
         s=s.replace(old,new,1)
     p.write_text(s)
-patch('CMakeLists.txt',[('main.c bus.c rom.c)','main.c bus.c rom.c ro_storage.c)'),('Rogue/OS 0.1.0 I2 development','Rogue/OS 0.1.0 I4 development')])
+patch('CMakeLists.txt',[('main.c bus.c rom.c)','main.c bus.c rom.c ro_storage.c)'),('pico_set_program_name(${PROGRAM} "pico-56")','pico_set_program_name(${PROGRAM} "Rogue/OS Pico-56 host")'),('pico_set_program_description(${PROGRAM} "PICO-56")','pico_set_program_description(${PROGRAM} "Rogue/OS 0.1.0 I4 development")')])
 patch('bus.c',[
 ('#include <string.h>','#include <string.h>\n#include "fat_adapter.h"'),
 ('void busInit()\n{','void busInit()\n{\n  rs_init(&rogue_storage,&rogue_ops,NULL);'),
@@ -25,4 +25,4 @@ patch('devices/tms9918/tms9918.c',[
 ('static const uint32_t MAX_CLOCK = 270000;', 'static const uint32_t MAX_CLOCK = 150000;'),
 ('uint32_t sysClockFreq = minSysClockFreq;', 'if (minSysClockFreq < 50000) minSysClockFreq *= 2;\n  uint32_t sysClockFreq = minSysClockFreq;'),
 ('while (!set_sys_clock_khz(clockKHz + offset, false)) {', 'while (offset < 1000 && !set_sys_clock_khz(clockKHz + offset, false)) {')])
-patch('main.c',[('  busInit();','  sleep_ms(150);\n  busInit();\n  sleep_ms(100);')])
+patch('main.c',[('  busInit();','  sleep_ms(150);\n  busInit();\n  sleep_ms(100);'),('  runBootMenu();','  // Local Rogue/OS carrier boots the embedded ROM directly.')])

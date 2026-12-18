@@ -1,5 +1,7 @@
 # Interactive prototype 0.1.0 I1
 
+> Historical milestone notes. For released 0.1.0 see [user guide](USER_GUIDE.md) and [qualification](QUALIFICATION.md).
+
 Original 32 KiB 65C02 ROM for the PICO-56/HBC-56 emulated bus. This is
 not Pico firmware or UF2. Host verification uses assembled instructions
 in py65 with a minimal TMS9918 and PS/2 register model; actual video and
