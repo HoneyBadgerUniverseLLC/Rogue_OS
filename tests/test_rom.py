@@ -8,7 +8,7 @@ SCANS=Path('build/scancodes.bin').read_bytes()
 class Bus:
     def __init__(self):
         self.ram=bytearray(0x7f00); self.vram=bytearray(0x4000); self.reg=[0]*8
-        self.first=None; self.addr=0; self.keys=deque(); self.bad=[]; self.rom_writes=[]; self.fault=False; self.writes=[]
+        self.first=None; self.addr=0; self.keys=deque(); self.bad=[]; self.rom_writes=[]; self.fault=False; self.fault_restore=False; self.writes=[]
     def __getitem__(self,a):
         a &=65535
         if a>=0x8000:return ROM[a-0x8000]
@@ -22,6 +22,7 @@ class Bus:
         if a<0x7f00:
             self.writes.append((a,v))
             if self.fault and a==0x0842 and v==0x55:v ^= 1
+            if self.fault_restore and a==0x0842 and v==0x42:v ^= 1
             self.ram[a]=v;return
         if a>=0x8000:self.rom_writes.append(a);return
         if a==0x7f10:self.vram[self.addr]=v;self.addr=(self.addr+1)&0x3fff;return
@@ -86,6 +87,10 @@ class Tests(unittest.TestCase):
     def test_memory_failure_and_restore(self):
         original=b'\x42'*256;self.bus.ram[0x800:0x900]=original;self.bus.fault=True
         self.type('MEMTEST\n');self.assertEqual(self.bus.row(2),'256 BYTE SCRATCH FAIL');self.assertEqual(self.bus.ram[0x800:0x900],original);self.assertEqual(self.cpu.sp,0xff)
+    def test_restore_fault_reported(self):
+        self.bus.ram[0x800:0x900]=b'\x42'*256;self.bus.fault_restore=True
+        self.type('MEMTEST\n');self.assertEqual(self.bus.row(2),'256 BYTE SCRATCH FAIL')
+        self.assertEqual(self.bus.ram[0x842],0x43);self.assertEqual(self.cpu.sp,0xff)
     def test_echo_and_empty(self):
         self.type('ECHO HELLO WORLD\n');self.assertEqual(self.bus.row(2),'HELLO WORLD');self.type('\n');self.assertEqual(self.bus.row(4),'R>');self.type('ECHOX\n');self.assertEqual(self.bus.row(5),'UNKNOWN COMMAND')
 
