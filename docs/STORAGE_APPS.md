@@ -77,3 +77,12 @@ confirmed root cause. Retain the I3 rollback. Physical qualification:
 three cold boots and a normal reset, DIR with card present, remove at
 idle and DIR (NO SD CARD), insert again and DIR without reboot, RUN
 TES.RAP (FILE NOT FOUND), RUN TESS.RAP and Q. Verify readable stable video.
+
+### I4 physical smoke test — December 18, 2026
+
+Owner confirmed all six checks passed: immediate post-flash title and
+prompt; directory listing; RUN TES.RAP returned FILE NOT FOUND; RUN
+TESS.RAP launched TesseraGrid; DIR after idle removal returned NO SD CARD;
+DIR after reinsertion worked without a reboot. Flash verification was
+100%. Repeated cold boots and normal reset remain outstanding; the
+previous transient blue-screen root cause has not been conclusively proven.
