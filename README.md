@@ -1,5 +1,7 @@
 # Rogue/OS
 
+[Start here: User guide](docs/USER_GUIDE.md) | [Technical guide](docs/TECHNICAL_GUIDE.md)
+
 An early-stage 65C02 operating system project for the PICO-56 and its HBC-56 architecture. Planned work includes a native kernel, shell, video, input, sound and applications.
 
 [Roadmap](docs/ROADMAP.md) | [PICO-56 upstream](https://github.com/visrealm/pico-56)
