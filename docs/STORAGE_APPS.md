@@ -86,3 +86,10 @@ TESS.RAP launched TesseraGrid; DIR after idle removal returned NO SD CARD;
 DIR after reinsertion worked without a reboot. Flash verification was
 100%. Repeated cold boots and normal reset remain outstanding; the
 previous transient blue-screen root cause has not been conclusively proven.
+
+### I4 final physical qualification — December 18, 2026
+
+Owner confirmed three consecutive cold boots and one normal reset passed.
+All planned I4 physical smoke and reliability checks are complete; the
+original transient blue-screen root cause remains unproven. No recurrence
+was reported during the I4 qualification.
