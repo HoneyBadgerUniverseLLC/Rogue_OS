@@ -42,3 +42,14 @@ Host C protocol checks and 65C02 ROM tests cover loading, malformed packages,
 no-media behavior, shell regression and independent Life oracle comparisons.
 Physical SD/card compatibility and on-device app controls remain outstanding
 until recorded separately. Do not treat host results as a hardware pass.
+
+### December 18, 2026 physical smoke test
+
+Verified flash against the I3 UF2; immediate boot after flashing showed a
+blue screen. After a complete power cycle the owner reported the command
+prompt, then confirmed VER, DIR, TESSERA and TesseraGrid controls worked.
+Whether DIR actually enumerated media is not yet recorded. External
+RUN TESS.RAP and repeat cold boot remain outstanding. The exact upstream
+vrEmu6502 and vrEmuTms9918 host implementations independently produced
+the correct I2 and I3 banners and prompts (tests/carrier_boot.c). This
+does not establish the cause of the transient physical boot issue.
