@@ -14,6 +14,16 @@ shadowptr=$08
 srcptr=$0a
 test_result=$0c
 expected=$0d
+ST_CMD=$7f08
+ST_STATUS=$7f09
+ST_DATA=$7f0a
+ST_ARG=$7f0b
+loadptr=$0e
+remaining=$10
+crc=$12
+want_crc=$14
+list_count=$16
+app_slot=$2000
 buffer=$0200
 screen=$0400
 scratch=$0800
@@ -72,44 +82,7 @@ prompt:
     ldx #>prompt_text
     jsr print
 poll:
-    lda KB_STATUS
-    and #4
-    beq poll
-    lda KB_DATA
-    ldx skip
-    beq not_skipping
-    dec skip
-    bra poll
-not_skipping:
-    cmp #$e1
-    bne not_pause
-    lda #7
-    sta skip
-    stz extended
-    bra poll
-not_pause:
-    cmp #$e0
-    bne not_extended
-    lda #1
-    sta extended
-    bra poll
-not_extended:
-    cmp #$f0
-    bne make_code
-    lda #1
-    sta skip
-    stz extended
-    bra poll
-make_code:
-    ldx extended
-    beq plain
-    stz extended
-    bra poll
-plain:
-    cmp #$80
-    bcs poll
-    tax
-    lda scancodes,x
+    jsr fetch_key
     beq poll
     cmp #13
     beq submit
@@ -134,6 +107,54 @@ backspace:
     jsr putchar
     jsr retreat
     bra poll
+fetch_key:
+    lda KB_STATUS
+    and #4
+    beq no_key
+    lda KB_DATA
+    ldx skip
+    beq not_skipping
+    dec skip
+    bra no_key
+not_skipping:
+    cmp #$e1
+    bne not_pause
+    lda #7
+    sta skip
+    stz extended
+    bra no_key
+not_pause:
+    cmp #$e0
+    bne not_extended
+    lda #1
+    sta extended
+    bra no_key
+not_extended:
+    cmp #$f0
+    bne make_code
+    lda #1
+    sta skip
+    stz extended
+    bra no_key
+make_code:
+    ldx extended
+    beq plain
+    stz extended
+    bra no_key
+plain:
+    cmp #$80
+    bcs no_key
+    tax
+    lda scancodes,x
+    beq no_key
+    rts
+no_key:
+    lda #0
+    rts
+getkey:
+    jsr fetch_key
+    beq getkey
+    rts
 submit:
     jsr newline
     lda length
@@ -173,8 +194,30 @@ check_sys:
     lda #<cmd_sys
     ldx #>cmd_sys
     jsr equals
-    bne check_echo
+    bne check_dir
     jmp system
+check_dir:
+    lda #<cmd_dir
+    ldx #>cmd_dir
+    jsr equals
+    bne check_tessera
+    jmp directory
+check_tessera:
+    lda #<cmd_tessera
+    ldx #>cmd_tessera
+    jsr equals
+    bne check_run
+    jmp embedded_app
+check_run:
+    ldy #0
+run_match:
+    lda buffer,y
+    cmp run_prefix,y
+    bne check_echo
+    iny
+    cpy #4
+    bne run_match
+    jmp load_app
 check_echo:
     ldy #0
 echo_match:
@@ -197,6 +240,9 @@ help:
     jsr print_line
     lda #<help_more
     ldx #>help_more
+    jsr print_line
+    lda #<help_apps
+    ldx #>help_apps
     jmp reply
 version:
     lda #<banner
@@ -306,6 +352,244 @@ pattern_next:
     inx
     bne pattern_verify
     rts
+directory:
+    lda #1
+    sta ST_CMD
+    lda ST_STATUS
+    beq dir_start
+    jmp storage_error
+dir_start:
+    stz list_count
+    stz list_count+1
+dir_loop:
+    jsr read_byte
+    bcs dir_end
+    pha
+    inc list_count
+    bne dir_counted
+    inc list_count+1
+dir_counted:
+    lda list_count+1
+    cmp #3
+    bcc dir_char
+    pla
+    jmp storage_error
+dir_char:
+    pla
+    cmp #10
+    bne dir_print
+    jsr newline
+    bra dir_loop
+dir_print:
+    cmp #32
+    bcc dir_bad
+    cmp #127
+    bcs dir_bad
+    jsr putchar
+    bra dir_loop
+dir_bad:
+    jmp storage_error
+dir_end:
+    lda ST_STATUS
+    cmp #1
+    bne storage_error
+    lda #4
+    sta ST_CMD
+    lda list_count
+    ora list_count+1
+    bne dir_done
+    lda #<empty_dir
+    ldx #>empty_dir
+    jmp reply
+dir_done:
+    lda column
+    beq dir_prompt
+    jsr newline
+dir_prompt:
+    jmp prompt
+storage_error:
+    lda ST_STATUS
+    cmp #4
+    beq no_media
+    lda #4
+    sta ST_CMD
+    lda #<storage_fail
+    ldx #>storage_fail
+    jmp reply
+no_media:
+    lda #4
+    sta ST_CMD
+    lda #<no_card
+    ldx #>no_card
+    jmp reply
+read_byte:
+    lda #3
+    sta ST_CMD
+    lda ST_STATUS
+    bne read_failed
+    lda ST_DATA
+    clc
+    rts
+read_failed:
+    sec
+    rts
+; RUN NAME.RAP, fixed $2000 entry, up to 4096 bytes. Header RAP1 +
+; little-endian length + CRC16-CCITT (initial FFFF). No sandbox claim.
+load_app:
+    lda #0
+    sta ST_CMD
+    ldy #4
+send_name:
+    lda buffer,y
+    beq open_app
+    sta ST_ARG
+    iny
+    cpy #31
+    bcc send_name
+open_app:
+    lda #2
+    sta ST_CMD
+    lda ST_STATUS
+    beq header_start
+    jmp storage_error
+header_start:
+    ldy #0
+header_magic:
+    jsr read_byte
+    bcs bad_app_jump
+    cmp rap_magic,y
+    bne bad_app_jump
+    iny
+    cpy #4
+    bne header_magic
+    jsr read_byte
+    bcs bad_app_jump
+    sta remaining
+    jsr read_byte
+    bcs bad_app_jump
+    sta remaining+1
+    cmp #$10
+    bcc length_nonzero
+    bne bad_app_jump
+    lda remaining
+    bne bad_app_jump
+length_nonzero:
+    lda remaining
+    ora remaining+1
+    beq bad_app_jump
+    jsr read_byte
+    bcs bad_app_jump
+    sta want_crc
+    jsr read_byte
+    bcs bad_app_jump
+    sta want_crc+1
+    lda #$ff
+    sta crc
+    sta crc+1
+    stz loadptr
+    lda #>app_slot
+    sta loadptr+1
+    bra payload
+bad_app_jump:
+    jmp bad_app
+payload:
+    jsr read_byte
+    bcs bad_app_jump
+    sta (loadptr)
+    jsr crc_byte
+    inc loadptr
+    bne payload_next
+    inc loadptr+1
+payload_next:
+    lda remaining
+    bne payload_low
+    dec remaining+1
+payload_low:
+    dec remaining
+    lda remaining
+    ora remaining+1
+    bne payload
+    lda crc
+    cmp want_crc
+    bne bad_app
+    lda crc+1
+    cmp want_crc+1
+    bne bad_app
+    jsr read_byte
+    bcc bad_app
+    lda ST_STATUS
+    cmp #1
+    bne bad_app
+    lda #4
+    sta ST_CMD
+    jmp launch
+bad_app:
+    lda #4
+    sta ST_CMD
+    lda #<app_invalid
+    ldx #>app_invalid
+    jmp reply
+crc_byte:
+    eor crc+1
+    sta crc+1
+    ldx #8
+crc_bit:
+    asl crc
+    rol crc+1
+    bcc crc_next
+    lda crc
+    eor #$21
+    sta crc
+    lda crc+1
+    eor #$10
+    sta crc+1
+crc_next:
+    dex
+    bne crc_bit
+    rts
+; Built-in TesseraGrid uses the same fixed native RAM entry and ABI.
+embedded_app:
+    lda #<tessera_blob
+    sta ptr
+    lda #>tessera_blob
+    sta ptr+1
+    stz loadptr
+    lda #>app_slot
+    sta loadptr+1
+    lda #<(tessera_end-tessera_blob)
+    sta remaining
+    lda #>(tessera_end-tessera_blob)
+    sta remaining+1
+copy_app:
+    lda (ptr)
+    sta (loadptr)
+    inc ptr
+    bne copy_dst
+    inc ptr+1
+copy_dst:
+    inc loadptr
+    bne copy_count
+    inc loadptr+1
+copy_count:
+    lda remaining
+    bne copy_low
+    dec remaining+1
+copy_low:
+    dec remaining
+    lda remaining
+    ora remaining+1
+    bne copy_app
+launch:
+    jsr app_slot
+    cld
+    sei
+    stz skip
+    stz extended
+    jsr clear
+    lda #<app_return
+    ldx #>app_return
+    jsr print_line
+    jmp prompt
 equals:
     sta ptr
     stx ptr+1
@@ -480,7 +764,7 @@ nmi:
 irq:
     rti
 registers: .byte $00,$90,$00,$00,$01,$00,$00,$f4
-banner: .byte 82,79,71,85,69,47,79,83,32,48,46,49,46,48,32,73,50,0 ; ROGUE/OS 0.1.0 I2
+banner: .byte 82,79,71,85,69,47,79,83,32,48,46,49,46,48,32,73,51,0 ; I3
 prompt_text: .byte 82,62,32,0 ; R>
 cmd_help: .byte 72,69,76,80,0 ; HELP
 cmd_ver: .byte 86,69,82,0 ; VER
@@ -499,7 +783,28 @@ sys_line1: .byte 80,73,67,79,45,53,54,32,47,32,54,53,67,48,50,0 ; PICO-56 / 65C0
 sys_line2: .byte 86,68,80,32,52,48,88,50,52,32,80,83,47,50,32,75,69,89,66,79,65,82,68,0 ; VDP 40X24 PS/2 KEYBOARD
 mem_pass: .byte 50,53,54,32,66,89,84,69,32,83,67,82,65,84,67,72,32,80,65,83,83,0 ; 256 BYTE SCRATCH PASS
 mem_fail: .byte 50,53,54,32,66,89,84,69,32,83,67,82,65,84,67,72,32,70,65,73,76,0 ; 256 BYTE SCRATCH FAIL
+cmd_dir: .byte 68,73,82,0
+cmd_tessera: .byte 84,69,83,83,69,82,65,0
+run_prefix: .byte 82,85,78,32,0
+help_apps: .byte 68,73,82,32,82,85,78,32,78,65,77,69,46,82,65,80,32,84,69,83,83,69,82,65,0
+empty_dir: .byte 78,79,32,70,73,76,69,83,0
+storage_fail: .byte 83,84,79,82,65,71,69,32,69,82,82,79,82,0
+no_card: .byte 78,79,32,83,68,32,67,65,82,68,0
+app_invalid: .byte 73,78,86,65,76,73,68,32,65,80,80,0
+app_return: .byte 65,80,80,32,82,69,84,85,82,78,69,68,0
+rap_magic: .byte 82,65,80,49
 scancodes: .binary "../build/scancodes.bin"
 glyphs: .binary "../build/glyphs.bin"
+tessera_blob: .binary "../build/tessera.bin"
+tessera_end:
+.if tessera_end-tessera_blob > 4096
+.error "TesseraGrid exceeds app slot"
+.endif
+.fill $ff00-*, $ff
+; ABI 1: fixed jump table, A=ASCII char; screen calls preserve X/Y.
+jmp putchar
+jmp newline
+jmp clear
+jmp getkey
 .fill $fffa-*, $ff
 .word nmi,reset,irq
