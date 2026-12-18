@@ -411,10 +411,34 @@ storage_error:
     lda ST_STATUS
     cmp #4
     beq no_media
+    cmp #5
+    beq file_not_found
+    cmp #6
+    beq bad_filesystem
+    cmp #3
+    beq bad_filename
     lda #4
     sta ST_CMD
     lda #<storage_fail
     ldx #>storage_fail
+    jmp reply
+file_not_found:
+    lda #4
+    sta ST_CMD
+    lda #<missing_file
+    ldx #>missing_file
+    jmp reply
+bad_filesystem:
+    lda #4
+    sta ST_CMD
+    lda #<bad_fs_text
+    ldx #>bad_fs_text
+    jmp reply
+bad_filename:
+    lda #4
+    sta ST_CMD
+    lda #<bad_name_text
+    ldx #>bad_name_text
     jmp reply
 no_media:
     lda #4
@@ -524,6 +548,14 @@ payload_low:
     sta ST_CMD
     jmp launch
 bad_app:
+    lda ST_STATUS
+    cmp #2
+    beq bad_app_io
+    cmp #4
+    bne bad_app_format
+bad_app_io:
+    jmp storage_error
+bad_app_format:
     lda #4
     sta ST_CMD
     lda #<app_invalid
@@ -764,7 +796,7 @@ nmi:
 irq:
     rti
 registers: .byte $00,$90,$00,$00,$01,$00,$00,$f4
-banner: .byte 82,79,71,85,69,47,79,83,32,48,46,49,46,48,32,73,51,0 ; I3
+banner: .byte 82,79,71,85,69,47,79,83,32,48,46,49,46,48,32,73,52,0 ; I4
 prompt_text: .byte 82,62,32,0 ; R>
 cmd_help: .byte 72,69,76,80,0 ; HELP
 cmd_ver: .byte 86,69,82,0 ; VER
@@ -789,6 +821,9 @@ run_prefix: .byte 82,85,78,32,0
 help_apps: .byte 68,73,82,32,82,85,78,32,78,65,77,69,46,82,65,80,32,84,69,83,83,69,82,65,0
 empty_dir: .byte 78,79,32,70,73,76,69,83,0
 storage_fail: .byte 83,84,79,82,65,71,69,32,69,82,82,79,82,0
+missing_file: .byte 70,73,76,69,32,78,79,84,32,70,79,85,78,68,0
+bad_fs_text: .byte 73,78,86,65,76,73,68,32,70,73,76,69,83,89,83,84,69,77,0
+bad_name_text: .byte 73,78,86,65,76,73,68,32,70,73,76,69,78,65,77,69,0
 no_card: .byte 78,79,32,83,68,32,67,65,82,68,0
 app_invalid: .byte 73,78,86,65,76,73,68,32,65,80,80,0
 app_return: .byte 65,80,80,32,82,69,84,85,82,78,69,68,0

@@ -38,7 +38,7 @@ class Bus:
             elif v==2:
                 name=self.storage_name.decode('ascii',errors='replace')
                 if not self.media:self.storage_status=4
-                elif name not in self.files:self.storage_status=2
+                elif name not in self.files:self.storage_status=5
                 else:self.stream=deque(self.files[name]);self.reads=0
             elif v==3:
                 if self.stream is None:self.storage_status=3
@@ -73,21 +73,21 @@ class Tests(unittest.TestCase):
     def test_boot(self):
         self.assertEqual(len(ROM),32768);self.assertEqual(int.from_bytes(ROM[-4:-2],'little'),0x8000)
         for off in (-6,-2):self.assertGreaterEqual(int.from_bytes(ROM[off:off+2] if off!=-2 else ROM[-2:],'little'),0x8000)
-        self.assertEqual(self.bus.row(0),'ROGUE/OS 0.1.0 I3');self.assertEqual(self.bus.row(1),'R>')
+        self.assertEqual(self.bus.row(0),'ROGUE/OS 0.1.0 I4');self.assertEqual(self.bus.row(1),'R>')
         self.assertEqual(self.bus.reg,[0,0xd0,0,0,1,0,0,0xf4]);self.assertEqual(self.bus.vram[0x800:0xc00],Path('build/glyphs.bin').read_bytes())
         self.assertEqual(self.cpu.sp,0xff)
     def test_help_ver(self):
         self.type('HELP\n');self.assertEqual(self.bus.row(1),'R> HELP');self.assertEqual(self.bus.row(2),'HELP VER CLS MEM MEMTEST SYS');self.assertEqual(self.bus.row(3),'ECHO TEXT');self.assertEqual(self.bus.row(4),'DIR RUN NAME.RAP TESSERA');self.assertEqual(self.bus.row(5),'R>')
-        self.type('VER\n');self.assertEqual(self.bus.row(6),'ROGUE/OS 0.1.0 I3')
+        self.type('VER\n');self.assertEqual(self.bus.row(6),'ROGUE/OS 0.1.0 I4')
     def test_edit_clear(self):
         self.type('HELX\bP\n');self.assertEqual(self.bus.row(2),'HELP VER CLS MEM MEMTEST SYS');self.type('CLS\n');self.assertEqual(self.bus.row(0),'R>');self.assertEqual(self.bus.row(1),'')
     def test_limit_unknown(self):
         self.type('A'*50);self.assertEqual(self.bus.ram[5],30);self.assertEqual(self.bus.ram[0x200:0x21f],b'A'*30+b'\0');self.type('\n');self.assertEqual(self.bus.row(2),'UNKNOWN COMMAND')
     def test_extended_break(self):
         self.send(0xe0,0x75,0xe0,0xf0,0x75,0xf0,0x1c,0xe1,0x14,0x77,0xe1,0xf0,0x14,0xf0,0x77)
-        self.assertEqual(self.bus.ram[5],0);self.type('VER\n');self.assertEqual(self.bus.row(2),'ROGUE/OS 0.1.0 I3')
+        self.assertEqual(self.bus.ram[5],0);self.type('VER\n');self.assertEqual(self.bus.row(2),'ROGUE/OS 0.1.0 I4')
     def test_scroll_preserves_previous_rows(self):
-        lines=['ROGUE/OS 0.1.0 I3']
+        lines=['ROGUE/OS 0.1.0 I4']
         for i in range(35):
             self.type(f'ECHO MARK{i}\n');lines.extend([f'R> ECHO MARK{i}',f'MARK{i}'])
             expected=(lines+['R>'])[-24:]
@@ -128,7 +128,12 @@ class Tests(unittest.TestCase):
         payload=bytes([0xa9,0x42,0x8d,0x00,0x32,0x60]);good=self.rap(payload)
         for bad in (b'BAD!'+good[4:],good[:-1],good+b'X',good[:6]+b'\0\0'+good[8:],b'RAP1'+struct.pack('<HH',4097,0)+payload,b'RAP1'+struct.pack('<HH',0,0)):
             self.bus.files['BAD.RAP']=bad;self.type('CLS\n');self.type('RUN BAD.RAP\n');self.assertEqual(self.bus.row(1),'INVALID APP');self.assertEqual(self.bus.ram[0x3200],0)
-        self.bus.files['BAD.RAP']=good;self.bus.read_limit=9;self.type('CLS\n');self.type('RUN BAD.RAP\n');self.assertEqual(self.bus.row(1),'INVALID APP');self.assertEqual(self.bus.ram[0x3200],0)
+        self.bus.files['BAD.RAP']=good;self.bus.read_limit=9;self.type('CLS\n');self.type('RUN BAD.RAP\n');self.assertEqual(self.bus.row(1),'STORAGE ERROR');self.assertEqual(self.bus.ram[0x3200],0)
+    def test_missing_file_and_remount(self):
+        self.type('RUN TES.RAP\n');self.assertEqual(self.bus.row(2),'FILE NOT FOUND')
+        self.bus.media=False;self.type('DIR\n');self.assertEqual(self.bus.row(4),'NO SD CARD')
+        self.bus.media=True;self.bus.files={'TESS.RAP':Path('build/TESS.RAP').read_bytes()}
+        self.type('RUN TESS.RAP\n');self.assertEqual(self.bus.row(0),'TESSERAGRID B3/S23');self.type('Q')
     def life_ref(self,b):
         out=[]
         for y in range(12):

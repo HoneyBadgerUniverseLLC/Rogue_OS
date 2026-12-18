@@ -15,8 +15,12 @@ build/ROGUE.O: kernel/boot.asm build/glyphs.bin build/scancodes.bin build/tesser
 build/storage-test: carrier/ro_storage.c carrier/ro_storage.h tests/storage_test.c
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror -Icarrier carrier/ro_storage.c tests/storage_test.c -o $@
-test: all build/storage-test
+build/fat-adapter-test: carrier/fat_adapter.h carrier/ro_storage.c carrier/ro_storage.h tests/fat_adapter_test.c tests/fat_stub/sdcard.h
+	mkdir -p build
+	$(CC) -std=c99 -Wall -Wextra -Werror -Itests/fat_stub -Icarrier tests/fat_adapter_test.c carrier/ro_storage.c -o $@
+test: all build/storage-test build/fat-adapter-test
 	build/storage-test
+	build/fat-adapter-test
 	$(PYTHON) tests/test_rom.py
 clean:
 	rm -rf build

@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 /* One root-only, read-only stream. No persistent or write operation. */
-enum { RS_OK, RS_EOF, RS_IO, RS_INVALID, RS_NO_MEDIA };
+enum { RS_OK, RS_EOF, RS_IO, RS_INVALID, RS_NO_MEDIA, RS_NOT_FOUND, RS_BAD_FS };
 enum { RS_RESET, RS_LIST, RS_OPEN, RS_READ, RS_CLOSE };
 typedef struct {
  int (*list)(void*,uint8_t*,size_t,size_t*);

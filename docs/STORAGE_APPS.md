@@ -53,3 +53,27 @@ RUN TESS.RAP and repeat cold boot remain outstanding. The exact upstream
 vrEmu6502 and vrEmuTms9918 host implementations independently produced
 the correct I2 and I3 banners and prompts (tests/carrier_boot.c). This
 does not establish the cause of the transient physical boot issue.
+
+
+### I4 reliability candidate
+
+I3 subsequent physical results: DIR listed actual SD files, and RUN TESS.RAP
+launched the externally copied native app. A misspelled filename produced
+STORAGE ERROR; after card removal/reinsertion, DIR required a cold boot.
+
+I4 keeps storage read-only. Each new DIR or RUN operation forces fresh
+card initialization even without a card-detect switch; removal while an
+application is actively loading remains an I/O failure, not a supported
+operation. New status codes 5 FILE NOT FOUND, 6 INVALID FILESYSTEM,
+and status 3 INVALID FILENAME are distinguished from actual media errors.
+The shell reports detected package corruption as INVALID APP, actual I/O
+failure as STORAGE ERROR, and unavailable media as NO SD CARD.
+
+The carrier also adds a short power-up pause, limits the upstream VGA
+clock selection to 150 MHz (rather than 270 MHz), chooses a whole
+multiple of the corrected VGA timing base, and bounds the PLL search.
+These changes are hypotheses for the post-flash blue screen, not a
+confirmed root cause. Retain the I3 rollback. Physical qualification:
+three cold boots and a normal reset, DIR with card present, remove at
+idle and DIR (NO SD CARD), insert again and DIR without reboot, RUN
+TES.RAP (FILE NOT FOUND), RUN TESS.RAP and Q. Verify readable stable video.
